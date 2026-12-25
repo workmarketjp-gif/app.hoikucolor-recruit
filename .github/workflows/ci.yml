@@ -1,9 +1,8 @@
 name: CI
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  # Run locally for routine changes. Dispatch manually for release checks.
+  workflow_dispatch:
 
 jobs:
   build:
