@@ -19,6 +19,7 @@ import {
 import { pathToView, restoreReturnTarget, useInAppLinks, uuidParam, uuidPattern, viewPaths, type View } from './lib/router';
 import { listSavedJobsWithStatus, type SavedJobWithStatus } from './lib/savedJobStatusRepository';
 import { errorMessage, useResource } from './lib/useResource';
+import { listMyVisits } from './lib/visitRepository';
 import './views/views.css';
 
 // Secondary screens load on first visit so Home / search stay light.
@@ -327,6 +328,7 @@ function HomeView({ name, applications, attention, savedIds, userKey, profile, p
   onNavigate: (v: View, search?: string) => void;
 } & JobActions) {
   const featured = useResource('featured', () => listFeaturedJobs(3), 'おすすめ求人を読み込めませんでした。');
+  const visits = useResource(`my-visits:${userKey}`, listMyVisits, '見学・体験の予定を読み込めませんでした。');
 
   const inProgress = applications.data ? applications.data.filter((a) => !closedApplicationStatuses.includes(a.status)).length : null;
   const unreadMessages = attention.data?.unread_messages_count ?? null;
@@ -341,29 +343,121 @@ function HomeView({ name, applications, attention, savedIds, userKey, profile, p
   const nothingToDo = applications.status === 'success' && attention.status === 'success'
     && inProgress === 0 && unreadMessages === 0 && pendingInterviews === 0 && pendingScouts === 0;
 
+  // One next action, in priority order: an unanswered interview, then an unread message, then a pending scout.
+  const nextAction = pendingInterviews > 0
+    ? {
+        kind: 'interview' as const,
+        title: '面接の日程に回答しましょう',
+        body: `${nextInterview?.facility_name || '園'}から面接の候補日が届いています。`,
+        detail: nextInterview ? formatInterviewDate(nextInterview.scheduled_at) : null,
+        href: interviewHref,
+        cta: '日程を確認する',
+      }
+    : (unreadMessages ?? 0) > 0
+      ? {
+          kind: 'message' as const,
+          title: '新着メッセージを読む',
+          body: `${attention.data?.next_message?.facility_name || '園'}からメッセージが届いています。`,
+          detail: null,
+          href: nextMessageHref(attention) ?? '/messages',
+          cta: 'メッセージを読む',
+        }
+      : pendingScouts > 0
+        ? {
+            kind: 'scout' as const,
+            title: '届いたスカウトを確認しましょう',
+            body: attention.data?.next_scout?.facility_name
+              ? `${attention.data.next_scout.facility_name}からスカウトが届いています。`
+              : '返事を待っているスカウトがあります。',
+            detail: null,
+            href: '/scouts',
+            cta: 'スカウトを見る',
+          }
+        : null;
+
+  // Progress is read from real state only: profile, saved jobs, visits, applications.
+  const appList = applications.data ?? [];
+  const visitList = visits.data ?? [];
+  const steps = [
+    { label: 'プロフィール', done: Boolean(profile?.name?.trim()) },
+    { label: '気になる', done: savedIds.length > 0 },
+    { label: '見学・体験', done: visitList.some((v) => ['requested', 'confirmed', 'completed'].includes(v.status)) },
+    { label: '応募', done: appList.length > 0 },
+    { label: '面接', done: appList.some((a) => ['interview', 'offered', 'offer', 'hired'].includes(a.status)) },
+    { label: '内定', done: appList.some((a) => ['offered', 'offer', 'hired'].includes(a.status)) },
+  ];
+  const currentStep = steps.findIndex((step) => !step.done);
+
+  // This week's plan: the next visit and the next interview, at most one row each.
+  const now = Date.now();
+  const weekLater = now + 7 * 24 * 60 * 60 * 1000;
+  const upcomingVisit = visitList
+    .filter((v) => ['requested', 'confirmed'].includes(v.status) && new Date(v.starts_at).getTime() >= now && new Date(v.starts_at).getTime() <= weekLater)
+    .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime())[0] ?? null;
+  const interviewSoon = nextInterview && new Date(nextInterview.scheduled_at).getTime() <= weekLater ? nextInterview : null;
+
   return (
     <div className="hc-home">
       <p className="hc-greeting">こんにちは、{name}さん</p>
 
       {!nothingToDo && (
-        <section aria-labelledby="home-todo-heading">
-          <h2 id="home-todo-heading" className="hc-visually-hidden">いま確認すること</h2>
-          {(pendingInterviews > 0 || pendingScouts > 0) && (
-            <div className="hc-todo">
-              {pendingInterviews > 0 && <a className="hc-todo-item" href={interviewHref}><span>面接の日程に回答してください</span><strong>{pendingInterviews}件</strong><Icon name="chevron" size={16} /></a>}
-              {pendingScouts > 0 && <a className="hc-todo-item" href="/scouts">届いたスカウト <strong>{pendingScouts}件</strong><Icon name="chevron" size={16} /></a>}
+        <section aria-labelledby="home-next-heading">
+          <h2 id="home-next-heading" className="hc-visually-hidden">今日やること</h2>
+          {nextAction && (
+            <div className="hc-next-action">
+              <div className="hc-next-action-when">
+                <span>今日やること</span>
+                {nextAction.detail && <b>{nextAction.detail}</b>}
+              </div>
+              <div className="hc-next-action-body">
+                <h3>{nextAction.title}</h3>
+                <p>{nextAction.body}</p>
+              </div>
+              {nextAction.kind === 'scout' ? (
+                <a className="primary-button" href="/scouts">届いたスカウトを見る</a>
+              ) : (
+                <a className="primary-button" href={nextAction.href}>{nextAction.cta}</a>
+              )}
             </div>
           )}
-          <div className="hc-stat-list">
-            <StatRow label="選考中の応募" icon="briefcase" resource={applications} value={inProgress} onOpen={() => onNavigate('applications')} />
-            <StatRow label="新着メッセージ" icon="chat" resource={attention} value={unreadMessages} href={nextMessageHref(attention) ?? undefined} onOpen={() => onNavigate('messages')} />
+          <div className="hc-stat-tiles" role="list" aria-label="いまの状況">
+            <a className="hc-stat-tile" role="listitem" href="/applications">
+              <span className="hc-stat-tile-icon"><Icon name="briefcase" size={20} /></span>
+              <strong>{inProgress === null ? '…' : inProgress}<small>件</small></strong>
+              <span>選考中の応募</span>
+            </a>
+            <a className="hc-stat-tile" role="listitem" href={nextMessageHref(attention) ?? '/messages'}>
+              <span className="hc-stat-tile-icon"><Icon name="chat" size={20} /></span>
+              <strong>{unreadMessages === null ? '…' : unreadMessages}<small>件</small></strong>
+              <span>新着メッセージ</span>
+            </a>
+            <a className="hc-stat-tile" role="listitem" href="/scouts">
+              <span className="hc-stat-tile-icon"><Icon name="sparkles" size={20} /></span>
+              <strong>{pendingScouts}<small>件</small></strong>
+              <span>園からのスカウト</span>
+            </a>
+            <a className="hc-stat-tile" role="listitem" href="/saved">
+              <span className="hc-stat-tile-icon"><Icon name="heart" size={20} /></span>
+              <strong>{savedIds.length}<small>園</small></strong>
+              <span>気になる</span>
+            </a>
           </div>
+          {profileLoaded && applications.status !== 'loading' && (
+            <div className="hc-card hc-progress">
+              <h3>転職の進み具合</h3>
+              <p className="hc-note">{currentStep === -1 ? '内定まで進みました。' : `いまは「${steps[currentStep].label}」の段階です。`}</p>
+              <ol className="hc-steps">
+                {steps.map((step, i) => (
+                  <li key={step.label} className={step.done ? 'is-done' : i === currentStep ? 'is-now' : ''} aria-current={i === currentStep ? 'step' : undefined}>
+                    <i>{step.done ? '✓' : i + 1}</i>
+                    <span>{step.label}</span>
+                  </li>
+                ))}
+              </ol>
+            </div>
+          )}
         </section>
       )}
-
-      <Suspense fallback={<SkeletonList rows={2} />}>
-        <CareerCompanion variant="home" userKey={userKey} profile={profile} profileLoaded={profileLoaded} />
-      </Suspense>
 
       {nothingToDo && (
         <nav className="hc-home-links" aria-label="応募とメッセージ">
@@ -380,33 +474,44 @@ function HomeView({ name, applications, attention, savedIds, userKey, profile, p
           ? <div className="hc-job-list">{featured.data.jobs.map((job) => <JobCard key={job.id} job={job} saved={savedIds.includes(job.id)} {...jobActions} />)}</div>
           : <EmptyState title="公開中の求人はまだありません" body="園から求人が公開されると、ここに表示されます。" />)}
       </section>
+
+      <Suspense fallback={<SkeletonList rows={2} />}>
+        <CareerCompanion variant="home" userKey={userKey} profile={profile} profileLoaded={profileLoaded} />
+      </Suspense>
+
+      {(upcomingVisit || interviewSoon) && (
+        <section className="hc-card hc-week-plan" aria-labelledby="home-week-heading">
+          <h2 id="home-week-heading">今週の予定</h2>
+          <div className="hc-list">
+            {upcomingVisit && (
+              <a className="hc-list-row" href="/visits">
+                <span className="hc-list-main">
+                  <strong>{upcomingVisit.facility_name} 見学・体験</strong>
+                  <span>{formatInterviewDate(upcomingVisit.starts_at) ?? ''}{upcomingVisit.experience_type === 'visit' ? '' : ' ・ 体験'}</span>
+                </span>
+                <Icon name="chevron" size={18} />
+              </a>
+            )}
+            {interviewSoon && (
+              <a className="hc-list-row" href={interviewHref}>
+                <span className="hc-list-main">
+                  <strong>{interviewSoon.facility_name} 面接</strong>
+                  <span>{formatInterviewDate(interviewSoon.scheduled_at) ?? '日程は応募詳細で確認できます'}</span>
+                </span>
+                <Icon name="chevron" size={18} />
+              </a>
+            )}
+          </div>
+        </section>
+      )}
+
+      <section className="hc-card hc-resume-card" aria-labelledby="home-resume-heading">
+        <h2 id="home-resume-heading">履歴書・職務経歴書</h2>
+        <p>入力済みのプロフィールから自動で作成できます。書類庫とあわせて、応募の準備を整えましょう。</p>
+        <a className="primary-button" href="/resume">書類をつくる</a>
+      </section>
     </div>
   );
-}
-
-function StatRow({ label, icon, resource, value, href, onOpen }: {
-  label: string;
-  icon: Parameters<typeof Icon>[0]['name'];
-  resource: { status: string; reload: () => void };
-  value: number | null;
-  href?: string;
-  onOpen: () => void;
-}) {
-  const body = (
-    <>
-      <span className="hc-stat-icon"><Icon name={icon} size={20} /></span>
-      <span className="hc-stat-label">{label}</span>
-      {resource.status === 'error' && value === null
-        ? <span className="hc-stat-error">読み込めませんでした</span>
-        : <strong className="hc-stat-value">{value === null ? '…' : value}</strong>}
-      <Icon name="chevron" size={16} />
-    </>
-  );
-  if (resource.status === 'error' && value === null) {
-    return <button type="button" className="hc-stat-row is-error" onClick={resource.reload} aria-label={`${label}をもう一度読み込む`}>{body}</button>;
-  }
-  if (href) return <a className="hc-stat-row" href={href}>{body}</a>;
-  return <button type="button" className="hc-stat-row" onClick={onOpen}>{body}</button>;
 }
 
 /* ---------------------------------- Jobs ---------------------------------- */
@@ -698,6 +803,20 @@ function ProfileView({ profileResource, activeApplications, unreadMessages, emai
   return (
     <div className="hc-profile">
       {returnJob && <p className="hc-notice">応募に必要な項目を入力して保存すると、求人に戻ります。</p>}
+      <section className="hc-card hc-profile-head" aria-labelledby="profile-head-heading">
+        <h2 id="profile-head-heading" className="hc-visually-hidden">あなたのプロフィール</h2>
+        <strong className="hc-profile-name">{initial.name || 'ゲスト'}さん</strong>
+        <p className="hc-note">
+          {[initial.years_of_experience !== null && initial.years_of_experience !== undefined ? `保育経験 ${initial.years_of_experience}年` : null, initial.prefecture].filter(Boolean).join(' ／ ')
+            || 'プロフィールを入力すると、ここにあなたの情報が表示されます。'}
+        </p>
+        {(initial.desired_positions.length > 0 || initial.desired_employment_types.length > 0) && (
+          <div className="hc-profile-chips">
+            {[...initial.desired_positions, ...initial.desired_employment_types].map((chip) => <span className="hc-chip" key={chip}>{chip}</span>)}
+          </div>
+        )}
+        <p className="hc-profile-privacy">本人情報は承認前に共有しません。応募前は氏名・メール・電話番号・現在の勤務先を園へ公開しません。</p>
+      </section>
       {!returnJob && (
         <section className="hc-form-section" aria-labelledby="profile-contact-heading">
           <div className="hc-form-section-head"><h2 id="profile-contact-heading">応募・やりとり</h2></div>
@@ -808,4 +927,9 @@ function Field({ label, required, children }: { label: string; required?: boolea
   return <label className="hc-field"><span>{label}{required && <em className="hc-required">必須</em>}</span>{children}</label>;
 }
 function formatDate(value: string) { return new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'short', day: 'numeric' }).format(new Date(value)); }
+function formatInterviewDate(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('ja-JP', { month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(date);
+}
 function statusLabel(status: string) { return ({ new: '応募済み', applied: '応募済み', reviewing: '書類確認中', screening: '書類確認中', review: '確認中', interview: '面接予定', offered: '内定', offer: '内定', hired: '採用', rejected: '選考終了', withdrawn: '辞退' } as Record<string, string>)[status] || status; }
