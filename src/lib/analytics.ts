@@ -29,7 +29,9 @@ export type CandidateEvent =
   | 'hc_dashboard_cta'
   | 'hc_job_saved'
   | 'hc_apply_start'
-  | 'hc_apply_complete';
+  | 'hc_apply_complete'
+  | 'hc_application_request_start'
+  | 'hc_application_request_complete';
 
 function enabled() {
   if (import.meta.env?.MODE === 'e2e' || !measurementId) return false;
