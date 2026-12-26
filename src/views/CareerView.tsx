@@ -8,8 +8,9 @@ import {
 import {
   differenceFromMedian, formatMan, manText, minimumSampleSize, parseDays, parseManYen, scenarioCopy, scenarioSalaryLine, withYourPosition, type ScenarioId,
 } from '../lib/careerSimulation';
-import { getJobseekerMatchingPreferences } from '../lib/profilePreferencesRepository';
+import { getJobseekerMatchingPreferences, saveJobseekerMatchingPreferences } from '../lib/profilePreferencesRepository';
 import { getProfile, type JobseekerProfile } from '../lib/recruitRepository';
+import { listSavedJobsWithStatus } from '../lib/savedJobStatusRepository';
 import { CareerCompanion } from './CareerCompanion';
 import { errorMessage, useResource } from '../lib/useResource';
 import './CareerView.css';
@@ -98,6 +99,24 @@ export function CareerView({ userKey, profile: shellProfile, profileLoaded }: { 
     { scenario, prefecture: area.prefecture, employmentType: area.employmentType, salaryLine, holidayMoreThan, holidayAtLeast, salaryWeight },
   );
 
+  // The hope slider writes the same 希望の最低月給 field as the form above; saving stores it
+  // as the matching preference so match order can use it. Nothing is saved until this runs.
+  const [wishSaveState, setWishSaveState] = useState<'idle' | 'working' | 'saved' | 'error'>('idle');
+  const [wishSaveError, setWishSaveError] = useState<string | null>(null);
+  const saveWishSalary = async (yen: number) => {
+    if (!base.data) return;
+    setWishSaveState('working'); setWishSaveError(null);
+    try {
+      const next = { ...base.data.preferences, desired_monthly_salary_min: yen };
+      await saveJobseekerMatchingPreferences(next);
+      base.setData({ ...base.data, preferences: next });
+      setWishSaveState('saved');
+    } catch (err) {
+      setWishSaveError(errorMessage(err, '保存できませんでした。もう一度お試しください。'));
+      setWishSaveState('error');
+    }
+  };
+
   return (
     <div className="hc-view hc-career">
       <CareerCompanion variant="page" userKey={userKey} profile={shellProfile} profileLoaded={profileLoaded} />
@@ -152,10 +171,20 @@ export function CareerView({ userKey, profile: shellProfile, profileLoaded }: { 
             {market.data?.kind === 'unavailable' && (
               <EmptyState title="求人の相場は準備中です" body="公開中の求人を集計する機能を準備しています。公開されるまで、数値は表示しません。" />
             )}
-            {marketData && <PostedSalary market={marketData} you={input.salary} loading={market.status === 'loading'} />}
+            {marketData && <PostedSalary market={marketData} you={input.salary} wish={input.wishSalary}
+              onWishChange={(wishSalary) => edit({ wishSalary })} onSaveWish={saveWishSalary}
+              wishSaveState={wishSaveState} wishSaveError={wishSaveError} loading={market.status === 'loading'} />}
             <OfficialWages state={official.data} failed={official.status === 'error' ? official.error : null} onRetry={official.reload}
               prefecture={area.prefecture} experienceYears={base.data.profile?.years_of_experience ?? null} you={input.salary} />
           </section>
+
+          {marketData?.monthly_lower_bound && (
+            <section className="hc-section" aria-labelledby="career-saved-salary-heading">
+              <div className="hc-section-head"><h2 id="career-saved-salary-heading">気になる園のお給料</h2></div>
+              <SavedSalaryBars medianYen={marketData.monthly_lower_bound.median}
+                where={[marketData.scope.prefecture ?? '公開中の求人すべて', marketData.scope.employment_type].filter(Boolean).join('・')} />
+            </section>
+          )}
 
           <section className="hc-section" aria-labelledby="career-scenario-heading">
             <div className="hc-section-head"><h2 id="career-scenario-heading">どう働きたいか</h2></div>
@@ -188,14 +217,22 @@ export function CareerView({ userKey, profile: shellProfile, profileLoaded }: { 
 
 /* ------------------------------- 求人票の募集給与 ------------------------------ */
 
-function PostedSalary({ market, you, loading }: { market: SalaryMarket; you: number | null; loading: boolean }) {
+function PostedSalary({ market, you, wish, onWishChange, onSaveWish, wishSaveState, wishSaveError, loading }: {
+  market: SalaryMarket;
+  you: number | null;
+  wish: number | null;
+  onWishChange: (manYen: string) => void;
+  onSaveWish: (yen: number) => Promise<void>;
+  wishSaveState: 'idle' | 'working' | 'saved' | 'error';
+  wishSaveError: string | null;
+  loading: boolean;
+}) {
   const stats = market.monthly_lower_bound;
   const { population } = market;
   const prefecture = market.scope.prefecture;
   const coverage = market.facets.coverage;
-  const bars = useMemo(() => (stats ? withYourPosition(stats.histogram, you) : []), [stats, you]);
-  const maxCount = Math.max(1, ...bars.map((bar) => bar.count));
   const diff = differenceFromMedian(you, stats?.median ?? null);
+  const wishDiff = wish !== null ? differenceFromMedian(wish, stats?.median ?? null) : null;
   const asOf = new Intl.DateTimeFormat('ja-JP', { year: 'numeric', month: 'long', day: 'numeric' }).format(new Date(market.as_of));
   const where = [prefecture ?? '公開中の求人すべて', market.scope.employment_type].filter(Boolean).join('・');
 
@@ -215,15 +252,7 @@ function PostedSalary({ market, you, loading }: { market: SalaryMarket; you: num
             <div><dt>対象</dt><dd>{stats.count}件</dd></div>
             <div><dt>中央の50%</dt><dd>{formatMan(stats.q1)}〜{formatMan(stats.q3)}</dd></div>
           </dl>
-          <ol className="hc-career-bars" aria-label="募集給与（月給の下限）の分布">
-            {bars.map((bar) => (
-              <li key={bar.from} className={bar.containsYou ? 'is-you' : undefined}>
-                <span className="hc-career-bar-label">{formatMan(bar.from)}台</span>
-                <span className="hc-career-bar"><i style={{ width: `${(bar.count / maxCount) * 100}%` }} /></span>
-                <span className="hc-career-bar-count">{bar.count}件{bar.containsYou && <b>あなた</b>}</span>
-              </li>
-            ))}
-          </ol>
+          <SalaryDistributionChart stats={stats} you={you} wish={wish} />
           {you !== null && diff !== null && (
             <p className="hc-career-position" role="status">
               <span className="hc-source-pill is-own">あなた</span>
@@ -231,6 +260,8 @@ function PostedSalary({ market, you, loading }: { market: SalaryMarket; you: num
               <small>求人票の数字との違いで、あなたの価値や能力を示すものではありません。</small>
             </p>
           )}
+          <HopeSlider stats={stats} wish={wish} wishDiff={wishDiff} onWishChange={onWishChange}
+            onSaveWish={onSaveWish} wishSaveState={wishSaveState} wishSaveError={wishSaveError} />
         </>
       ) : (
         <EmptyState
@@ -243,6 +274,162 @@ function PostedSalary({ market, you, loading }: { market: SalaryMarket; you: num
         時給などの{population.not_monthly_count}件は含みません。
         {market.scope.occupation === 'hoikushi' && '職種は求人タイトルから分類した「保育士」の求人です（保育士と他の職種を併記した求人を含み、看護師・調理員などだけの求人は含みません）。'}
         {market.scope.occupation !== 'hoikushi' && population.occupation_verified_count === 0 && '職種の区別はまだできておらず、保育士以外（看護師・調理員など）の募集も含みます。'}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Distribution of posted monthly pay, drawn only from the server aggregate:
+ * histogram bins, median, first/third quartiles. The person's own pay and their
+ * desired minimum are markers on the same yen scale; nothing is estimated.
+ */
+function SalaryDistributionChart({ stats, you, wish }: {
+  stats: NonNullable<SalaryMarket['monthly_lower_bound']>;
+  you: number | null;
+  wish: number | null;
+}) {
+  const bars = useMemo(() => withYourPosition(stats.histogram, you), [stats, you]);
+  const maxCount = Math.max(1, ...bars.map((bar) => bar.count));
+  const lo = Math.min(...bars.map((bar) => bar.from));
+  const hi = Math.max(...bars.map((bar) => bar.to));
+  const width = 640, height = 272, padLeft = 8, padRight = 8, padTop = 46, padBottom = 30;
+  const innerW = width - padLeft - padRight;
+  const innerH = height - padTop - padBottom;
+  const x = (yen: number) => padLeft + ((yen - lo) / (hi - lo)) * innerW;
+  const clampX = (yen: number) => Math.min(Math.max(x(yen), padLeft), width - padRight);
+  const ticks: number[] = [];
+  for (let v = Math.ceil(lo / 40000) * 40000; v <= hi; v += 40000) ticks.push(v);
+  if (!bars.length) return null;
+  return (
+    <figure className="hc-dist-chart" role="img"
+      aria-label={`募集月給の分布。中央値 ${formatMan(stats.median)}、真ん中の半分の求人は ${formatMan(stats.q1)}から${formatMan(stats.q3)}。対象 ${stats.count}件。`}>
+      <svg viewBox={`0 0 ${width} ${height}`} width="100%">
+        <rect x={x(stats.q1)} y={padTop} width={x(stats.q3) - x(stats.q1)} height={innerH} fill="#fff0f3" rx="8" />
+        {bars.map((bar) => {
+          const h = (bar.count / maxCount) * innerH;
+          const inBand = bar.to > stats.q1 && bar.from < stats.q3;
+          return (
+            <rect key={bar.from} x={x(bar.from) + 2} y={padTop + innerH - h}
+              width={Math.max(0, x(bar.to) - x(bar.from) - 4)} height={h} rx="4"
+              fill={inBand ? '#fb7185' : '#f3cdd4'} />
+          );
+        })}
+        <line x1={x(stats.median)} y1={padTop} x2={x(stats.median)} y2={padTop + innerH} stroke="#1e2a3b" strokeWidth="2.5" />
+        <text x={Math.max(x(stats.median) - 8, 8)} y={padTop - 12} textAnchor="end" fontSize="15" fontWeight="700" fill="#1e2a3b">中央値 {formatMan(stats.median)}</text>
+        {you !== null && (
+          <g>
+            <line x1={clampX(you)} y1={padTop - 6} x2={clampX(you)} y2={padTop + innerH} stroke="#c8173a" strokeWidth="3" strokeDasharray="1 6" strokeLinecap="round" />
+            <circle cx={clampX(you)} cy={padTop - 10} r="6" fill="#c8173a" />
+            <text x={Math.min(clampX(you) + 10, width - 120)} y={padTop - 26} fontSize="15" fontWeight="800" fill="#c8173a">あなた {formatMan(you)}</text>
+          </g>
+        )}
+        {wish !== null && wish !== you && (
+          <g>
+            <line x1={clampX(wish)} y1={padTop - 6} x2={clampX(wish)} y2={padTop + innerH} stroke="#1f7a5c" strokeWidth="3" strokeDasharray="1 6" strokeLinecap="round" />
+            <circle cx={clampX(wish)} cy={padTop - 10} r="6" fill="#1f7a5c" />
+            <text x={Math.min(clampX(wish) + 10, width - 150)} y={padTop - 26} fontSize="15" fontWeight="800" fill="#1f7a5c">希望 {formatMan(wish)}</text>
+          </g>
+        )}
+        {ticks.map((v) => (
+          <text key={v} x={x(v)} y={height - 8} textAnchor="middle" fontSize="14" fontWeight="700" fill="#5f6977">{formatMan(v)}</text>
+        ))}
+      </svg>
+      <figcaption className="hc-dist-legend">
+        <span><i className="hc-dist-swatch-band" />真ん中の半分の求人が入る範囲</span>
+        <span><i className="hc-dist-swatch-median" />中央値</span>
+        {you !== null && <span><i className="hc-dist-swatch-you" />あなた</span>}
+        {wish !== null && <span><i className="hc-dist-swatch-wish" />希望の最低月給</span>}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** The same 希望の最低月給 field as the form above, moved with a slider. Saving stores it as the matching preference. */
+function HopeSlider({ stats, wish, wishDiff, onWishChange, onSaveWish, wishSaveState, wishSaveError }: {
+  stats: NonNullable<SalaryMarket['monthly_lower_bound']>;
+  wish: number | null;
+  wishDiff: number | null;
+  onWishChange: (manYen: string) => void;
+  onSaveWish: (yen: number) => Promise<void>;
+  wishSaveState: 'idle' | 'working' | 'saved' | 'error';
+  wishSaveError: string | null;
+}) {
+  const minMan = Math.floor(stats.min / 10000 * 2) / 2;
+  const maxMan = Math.ceil(stats.max / 10000 * 2) / 2;
+  const sliderMan = wish !== null ? wish / 10000 : Math.round(stats.median / 10000 * 2) / 2;
+  return (
+    <div className="hc-hope">
+      <h4>希望の最低月給を動かしてみる</h4>
+      <p className="hc-hope-value">
+        {wish !== null ? formatMan(wish) : formatMan(stats.median)}
+        <small>{wish !== null ? 'が希望の最低月給です' : '中央値の位置・まだ設定していません'}</small>
+      </p>
+      {maxMan > minMan && (
+        <>
+          <input type="range" min={minMan} max={maxMan} step={0.5} value={sliderMan}
+            onChange={(e) => onWishChange(e.target.value)} aria-label="希望の最低月給（万円）" />
+          <div className="hc-hope-labels"><span>{minMan}万円</span><span>{maxMan}万円</span></div>
+        </>
+      )}
+      {wish !== null && wishDiff !== null && (
+        <p className="hc-career-position" role="status">
+          希望の最低月給 {formatMan(wish)} は、求人票の中央値より {wishDiff === 0 ? '同じです。' : `${formatMan(Math.abs(wishDiff))} ${wishDiff > 0 ? '高い金額です。' : '低い金額です。'}`}
+          <small>この金額は希望の条件で、採用時の給与を保証するものではありません。</small>
+        </p>
+      )}
+      <button type="button" className="primary-button" disabled={wish === null || wishSaveState === 'working'}
+        onClick={() => { if (wish !== null) void onSaveWish(wish); }}>
+        {wishSaveState === 'working' ? '保存中…' : 'この希望で保存する'}
+      </button>
+      {wishSaveState === 'saved' && <p className="form-success" role="status">希望の最低月給を保存しました。マッチ度の計算とおすすめ順に使われます。</p>}
+      {wishSaveState === 'error' && wishSaveError && <p className="form-error" role="alert">{wishSaveError}</p>}
+      <p className="hc-note">保存すると、マッチ度の計算とおすすめ順に使われます。上の「あなたの条件」の入力欄と同じ金額です。</p>
+    </div>
+  );
+}
+
+/** Saved jobs' posted monthly ranges against the same posted-pay median. Monthly only:
+ * hourly and annual postings cannot be placed on a monthly scale without inventing a conversion. */
+function SavedSalaryBars({ medianYen, where }: { medianYen: number; where: string }) {
+  const saved = useResource('career-saved-jobs', listSavedJobsWithStatus, '気になる求人を読み込めませんでした。');
+  if (saved.status === 'error' && !saved.data) return <InlineError message={saved.error} onRetry={saved.reload} />;
+  if (saved.status === 'loading' && !saved.data) return <SkeletonList rows={2} />;
+  const all = saved.data ?? [];
+  const jobs = all.filter((job) => job.salary_type === 'monthly' && typeof job.salary_min === 'number' && job.salary_min > 0);
+  if (!jobs.length) {
+    return <p className="hc-note">気になる園を保存すると、ここに月給を並べて比べられます。<a className="hc-link-button" href="/jobs">求人を探す</a></p>;
+  }
+  const sorted = [...jobs].sort((p, q) => (q.salary_min ?? 0) - (p.salary_min ?? 0));
+  const lo = Math.min(medianYen, ...sorted.map((job) => job.salary_min ?? medianYen));
+  const hi = Math.max(medianYen, ...sorted.map((job) => job.salary_max ?? job.salary_min ?? medianYen));
+  const span = Math.max(1, hi - lo);
+  const pct = (yen: number) => ((yen - lo) / span) * 100;
+  const medianPct = Math.min(88, Math.max(12, pct(medianYen)));
+  return (
+    <div className="hc-saved-salary">
+      <div className="hc-saved-salary-rows">
+        <span className="hc-saved-salary-median-label" style={{ left: `${medianPct}%` }}>中央値 {formatMan(medianYen)}</span>
+        <span className="hc-saved-salary-median" style={{ left: `${pct(medianYen)}%` }} aria-hidden="true" />
+        {sorted.map((job) => {
+          const min = job.salary_min ?? 0;
+          const max = job.salary_max ?? min;
+          return (
+            <div className="hc-saved-salary-row" key={job.id}>
+              <div className="hc-saved-salary-head">
+                <a href={`/jobs?job_id=${encodeURIComponent(job.id)}`}>{job.facility_name}</a>
+                <span>月給 {formatMan(min)}{max > min ? `〜${formatMan(max)}` : '〜'}</span>
+              </div>
+              <div className="hc-saved-salary-bar" role="img" aria-label={`${job.facility_name} 月給 ${formatMan(min)}${max > min ? `から${formatMan(max)}` : 'から'}`}>
+                <i style={{ left: `${pct(min)}%`, width: `${Math.max(2, pct(max) - pct(min))}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <p className="hc-note">
+        縦線は{where}の求人票の中央値 {formatMan(medianYen)}。バーの幅は募集月給の幅です。
+        {all.length > jobs.length && `月給で書かれていない${all.length - jobs.length}件は並べていません。`}
       </p>
     </div>
   );
