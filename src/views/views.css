@@ -43,6 +43,13 @@
 .status-badge.visit-status-cancelled, .status-badge.visit-status-declined, .status-badge.visit-status-no_show { background: #f3efee; color: var(--hc-muted); }
 .status-badge.visit-status-requested { background: var(--hc-accent-soft); color: var(--hc-accent-ink); }
 
+/* Application requests: candidate-facing stages (5). */
+.status-badge.status-request_received { background: var(--hc-accent-soft); color: var(--hc-accent-ink); }
+.status-badge.status-reviewing { background: #fff8e8; color: #8b6b1f; }
+.status-badge.status-waiting_facility { background: #edf4ff; color: #3f6596; }
+.status-badge.status-can_apply { background: #eaf7ef; color: #2a7650; }
+.status-badge.status-closed { background: #f3efee; color: var(--hc-muted); }
+
 /* Spot: confirmed shifts stay visibly distinct. */
 .spot-assignment-card.is-confirmed { border-color: #bfe6d1; }
 .spot-assignment-card:focus { outline: 2px solid var(--hc-accent); outline-offset: 2px; }
