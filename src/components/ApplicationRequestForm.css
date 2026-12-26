@@ -1,0 +1,180 @@
+/* Application request form (Hello Work jobs). Pink brand, mobile first. */
+.hc-request-form {
+  margin-top: 16px;
+  padding: 16px;
+  border: 1px solid var(--hc-line, #ece6e4);
+  border-radius: 16px;
+  background: var(--hc-surface, #fff);
+}
+
+.hc-request-form h4 {
+  margin: 0 0 8px;
+  font-size: 1.05rem;
+}
+
+.hc-request-explanation {
+  margin: 0 0 16px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--hc-accent-soft, #fff0f3);
+  color: var(--hc-ink, #1e2a3b);
+  font-size: 0.92rem;
+  line-height: 1.7;
+}
+
+.hc-request-note {
+  margin: 0 0 12px;
+  color: var(--hc-muted, #5f6977);
+  font-size: 0.88rem;
+  line-height: 1.6;
+}
+
+.hc-request-job {
+  margin: 0 0 16px;
+  display: grid;
+  gap: 6px;
+}
+
+.hc-request-job > div {
+  display: flex;
+  gap: 8px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.hc-request-job dt {
+  flex: 0 0 auto;
+  min-width: 7.5em;
+  color: var(--hc-muted, #5f6977);
+}
+
+.hc-request-job dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.hc-request-fields {
+  display: grid;
+  gap: 12px;
+}
+
+.hc-request-fields label {
+  display: grid;
+  gap: 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.hc-request-fields input,
+.hc-request-fields textarea {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--hc-line, #ece6e4);
+  border-radius: 10px;
+  background: var(--hc-surface, #fff);
+  color: var(--hc-ink, #1e2a3b);
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.hc-request-fields input:focus,
+.hc-request-fields textarea:focus {
+  border-color: var(--hc-focus, #c8173a);
+  outline: 2px solid var(--hc-focus, #c8173a);
+  outline-offset: 1px;
+}
+
+.hc-request-fields textarea {
+  resize: vertical;
+}
+
+.hc-required {
+  color: var(--hc-accent-ink, #c8173a);
+  font-size: 0.8rem;
+}
+
+.hc-request-optional {
+  margin-top: 16px;
+  padding: 12px;
+  border: 1px solid var(--hc-line, #ece6e4);
+  border-radius: 12px;
+}
+
+.hc-request-optional summary {
+  cursor: pointer;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.hc-request-optional .hc-request-fields {
+  margin-top: 12px;
+}
+
+.hc-request-consents {
+  margin: 16px 0 0;
+  padding: 12px;
+  border: 1px solid var(--hc-line, #ece6e4);
+  border-radius: 12px;
+}
+
+.hc-request-consents legend {
+  padding: 0 4px;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.hc-request-consents label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 8px;
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+
+.hc-request-consents input[type='checkbox'] {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--hc-accent, #fb2f52);
+}
+
+.hc-request-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.hc-request-actions .primary-button,
+.hc-request-actions .secondary-button {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.hc-request-done {
+  text-align: left;
+}
+
+.hc-request-done p {
+  line-height: 1.7;
+}
+
+@media (max-width: 480px) {
+  .hc-request-form {
+    padding: 12px;
+  }
+
+  .hc-request-actions {
+    flex-direction: column-reverse;
+  }
+
+  .hc-request-actions .primary-button,
+  .hc-request-actions .secondary-button {
+    width: 100%;
+  }
+}
