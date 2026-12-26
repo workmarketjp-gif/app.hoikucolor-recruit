@@ -261,6 +261,8 @@ body { background: var(--hc-bg); color: var(--hc-ink); font-size: 16px; line-hei
 .hc-job-detail > section:not([class]) > dl > dd { margin: 0; overflow-wrap: anywhere; }
 .hc-job-description { white-space: pre-wrap; }
 .hc-external-job-link { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.hc-job-request-actions { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.hc-request-sublink { font-size: 14px; text-align: center; color: var(--hc-accent-ink); overflow-wrap: anywhere; }
 .hc-job-source-footer {
   display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center;
   margin-top: 2px; padding-top: 12px; border-top: 1px solid var(--hc-line);
@@ -278,6 +280,8 @@ body { background: var(--hc-bg); color: var(--hc-ink); font-size: 16px; line-hei
 .hc-application-row span:not(.status-badge) { grid-area: title; font-size: 15px; color: var(--hc-ink-soft); }
 .hc-application-row small { grid-area: date; font-size: 14px; color: var(--hc-muted); }
 .hc-application-row svg { grid-area: chevron; color: var(--hc-muted); }
+.hc-application-row.hc-request-row { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "badge withdraw" "facility withdraw" "title withdraw" "date withdraw"; }
+.hc-request-withdraw { grid-area: withdraw; white-space: nowrap; }
 
 /* ---------- Profile / forms ---------- */
 .hc-form { display: grid; gap: 16px; }

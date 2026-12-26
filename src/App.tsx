@@ -9,6 +9,13 @@ import { EmptyState, InlineError, SectionHeader, SkeletonList, Toast } from './c
 import { NotificationCenter } from './components/NotificationCenter';
 import { PreferenceHandoffPrompt } from './components/PreferenceHandoffPrompt';
 import { track, trackPageView } from './lib/analytics';
+import {
+  APPLICATION_REQUEST_SEEKER_STATUS_LABELS,
+  applicationRequestEnabled,
+  listApplicationRequests,
+  withdrawApplicationRequest,
+  type ApplicationRequestSummary,
+} from './lib/applicationRequestRepository';
 import { getJobseekerAttentionSummary, type JobseekerAttentionSummary } from './lib/attentionRepository';
 import { useCandidateSession } from './lib/candidateSession';
 import {
@@ -113,6 +120,13 @@ export function App() {
   useEffect(() => { trackPageView(); }, [route.key]);
   const savedIds = useResource(`saved-ids:${userKey}`, listSavedJobIds, '気になる求人を読み込めませんでした。');
   const applications = useResource(`applications:${userKey}`, listApplications, '応募情報を読み込めませんでした。');
+  // Application requests (Hello Work jobs) are a separate list from formal
+  // applications. Only fetched while the feature flag is on.
+  const applicationRequests = useResource(
+    applicationRequestEnabled() ? `application-requests:${userKey}` : null,
+    listApplicationRequests,
+    '応募リクエストを読み込めませんでした。',
+  );
   const profile = useResource(`profile:${userKey}`, getProfile, 'プロフィールを読み込めませんでした。');
   // One attention read feeds Home, the メッセージ screen and the tab badge.
   const attention = useResource(`attention:${userKey}`, getJobseekerAttentionSummary, '新着メッセージを読み込めませんでした。');
@@ -130,6 +144,30 @@ export function App() {
       if (surfaceError) setToast({ message: errorMessage(err, '応募情報を更新できませんでした。'), tone: 'error' });
     }
   }, [applications.setData]);
+
+  const refreshApplicationRequests = useCallback(async (surfaceError = false) => {
+    if (!applicationRequestEnabled()) return;
+    try {
+      applicationRequests.setData(await listApplicationRequests());
+    } catch (err) {
+      if (surfaceError) setToast({ message: errorMessage(err, '応募リクエストを更新できませんでした。'), tone: 'error' });
+    }
+  }, [applicationRequests.setData]);
+
+  const withdrawRequest = useCallback(async (requestId: string) => {
+    if (!window.confirm('この応募リクエストを取り下げますか？取り下げたあと、同じ求人にあらためてリクエストできます。')) return;
+    try {
+      const done = await withdrawApplicationRequest(requestId);
+      if (!done) {
+        setToast({ message: '取り下げできませんでした。対応が進んでいる場合は、運営までご連絡ください。', tone: 'error' });
+        return;
+      }
+      setToast({ message: '応募リクエストを取り下げました。', tone: 'info' });
+      void refreshApplicationRequests(false);
+    } catch (err) {
+      setToast({ message: errorMessage(err, '取り下げできませんでした。もう一度お試しください。'), tone: 'error' });
+    }
+  }, [refreshApplicationRequests]);
 
   /** Navigate to any in-app URL (path + query + anchor). Other URLs leave the app. */
   const navigateTo = useCallback((target: string) => {
@@ -169,6 +207,7 @@ export function App() {
   useEffect(() => {
     const refreshWhenVisible = () => {
       if (document.visibilityState === 'visible') void refreshApplications(false);
+      if (document.visibilityState === 'visible') void refreshApplicationRequests(false);
     };
     const intervalId = window.setInterval(refreshWhenVisible, 60_000);
     window.addEventListener('focus', refreshWhenVisible);
@@ -180,13 +219,14 @@ export function App() {
       document.removeEventListener('visibilitychange', refreshWhenVisible);
       window.removeEventListener('hc:applications-refresh', refreshWhenVisible);
     };
-  }, [refreshApplications]);
+  }, [refreshApplications, refreshApplicationRequests]);
 
   // Entering the applications list always shows the server's current state.
   useEffect(() => {
     if (view !== 'applications' || selectedApplicationId) return;
     void refreshApplications(true);
-  }, [view, selectedApplicationId, refreshApplications]);
+    void refreshApplicationRequests(true);
+  }, [view, selectedApplicationId, refreshApplications, refreshApplicationRequests]);
 
   const openApplication = (applicationId: string) => navigate('applications', `?application_id=${encodeURIComponent(applicationId)}`);
 
@@ -261,7 +301,13 @@ export function App() {
         {view === 'saved' && <SavedView onNavigate={navigate} {...jobActions} />}
         {view === 'applications' && (selectedApplicationId
           ? <ApplicationDetail applicationId={selectedApplicationId} onBack={goBack} />
-          : <ApplicationsView applications={applications} onOpen={openApplication} onNavigate={navigate} />)}
+          : <ApplicationsView
+              applications={applications}
+              applicationRequests={applicationRequests}
+              onOpen={openApplication}
+              onNavigate={navigate}
+              onWithdrawRequest={withdrawRequest}
+            />)}
         {view === 'messages' && <MessagesView applications={applications} attention={attention} onNavigate={navigate} />}
         {view === 'profile' && (
           <ProfileView
@@ -682,9 +728,55 @@ function SavedView({ onNavigate, ...jobActions }: { onNavigate: (v: View) => voi
 
 /* ------------------------------ Applications ------------------------------ */
 
-function ApplicationsView({ applications, onOpen, onNavigate }: { applications: ResourceLike<Application[]>; onOpen: (applicationId: string) => void; onNavigate: (v: View) => void }) {
+function ApplicationsView({ applications, applicationRequests, onOpen, onNavigate, onWithdrawRequest }: {
+  applications: ResourceLike<Application[]>;
+  applicationRequests: ResourceLike<ApplicationRequestSummary[]>;
+  onOpen: (applicationId: string) => void;
+  onNavigate: (v: View) => void;
+  onWithdrawRequest: (requestId: string) => Promise<void>;
+}) {
+  const requestsEnabled = applicationRequestEnabled();
+  const requests = applicationRequests.data ?? [];
+  const [withdrawingId, setWithdrawingId] = useState<string | null>(null);
   return (
     <div className="hc-applications">
+      {requestsEnabled && (
+        <section className="hc-section is-first" aria-labelledby="application-requests-heading">
+          <div className="hc-section-head"><h2 id="application-requests-heading">応募リクエスト（ハローワークの求人）</h2></div>
+          <p className="hc-request-note">応募リクエストは正式な応募ではありません。Hoiku Colorが内容を確認し、今後のお手続きをご案内します。</p>
+          {applicationRequests.status === 'error' && <InlineError message={applicationRequests.error} onRetry={applicationRequests.reload} />}
+          {applicationRequests.status === 'loading' && !applicationRequests.data && <SkeletonList rows={2} />}
+          {applicationRequests.data && (requests.length
+            ? <div className="hc-application-list">
+                {requests.map((request) => (
+                  <div className="hc-application-row hc-request-row" key={request.id}>
+                    <span className={`status-badge status-${request.seeker_status}`}>{APPLICATION_REQUEST_SEEKER_STATUS_LABELS[request.seeker_status]}</span>
+                    <strong>{request.facility_name || '園'}</strong>
+                    <span>{request.job_title || '求人'}</span>
+                    <small>リクエスト日 {formatDate(request.created_at)} ・ 受付番号 {request.request_number}</small>
+                    {request.can_withdraw && (
+                      <button
+                        className="secondary-button hc-request-withdraw"
+                        type="button"
+                        disabled={withdrawingId === request.id}
+                        onClick={async () => {
+                          setWithdrawingId(request.id);
+                          try {
+                            await onWithdrawRequest(request.id);
+                          } finally {
+                            setWithdrawingId(null);
+                          }
+                        }}
+                      >
+                        {withdrawingId === request.id ? '取り下げ中…' : '取り下げる'}
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            : <p className="hc-request-note">応募リクエストはまだありません。ハローワークの求人から「この園に応募を希望する」で送れます。</p>)}
+        </section>
+      )}
       {applications.status === 'error' && <InlineError message={applications.error} onRetry={applications.reload} />}
       {applications.status === 'loading' && !applications.data && <SkeletonList rows={2} />}
       {applications.data && (applications.data.length

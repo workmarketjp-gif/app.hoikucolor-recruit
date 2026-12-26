@@ -3,6 +3,8 @@ import { Icon } from './Icon';
 import { VisitTrialPanel } from './VisitTrialPanel';
 import { VerifiedFinanceSummary } from './VerifiedFinanceSummary';
 import { ApplyDocumentsStep } from './ApplyDocumentsStep';
+import { ApplicationRequestForm } from './ApplicationRequestForm';
+import { applicationRequestEnabled } from '../lib/applicationRequestRepository';
 import { getProfile, type Job, type JobseekerProfile, type VerifiedWorkplaceMetric } from '../lib/recruitRepository';
 import type { SavedJobWithStatus } from '../lib/savedJobStatusRepository';
 import { errorMessage } from '../lib/useResource';
@@ -44,8 +46,14 @@ export function JobCard({ job, saved, onToggleSaved, onStartApplication, onAppli
   const [applying, setApplying] = useState(false);
   const [applyError, setApplyError] = useState<string | null>(null);
   const [applyProfile, setApplyProfile] = useState<JobseekerProfile | null>(null);
+  const [requesting, setRequesting] = useState(false);
+  const [requestSubmitted, setRequestSubmitted] = useState<string | null>(null);
+  const requestEnabled = applicationRequestEnabled();
   const isClosed = (job as Partial<SavedJobWithStatus>).is_open === false || Boolean(job.closing_at && new Date(job.closing_at).getTime() < Date.now());
   const isExternal = job.is_external === true;
+  // Hello Work jobs use the request flow (not a formal application) while the
+  // feature flag is on; otherwise they keep the old outbound link.
+  const showRequestFlow = requestEnabled && isExternal && job.source_kind === 'hellowork' && !isClosed;
   const canApplyDirect = job.can_apply_direct !== false && !isExternal;
   const location = [job.prefecture, job.city].filter(Boolean).join(' ') || '勤務地は詳細をご確認ください';
 
@@ -120,12 +128,29 @@ export function JobCard({ job, saved, onToggleSaved, onStartApplication, onAppli
       {applyError && <p className="form-error" role="alert">{applyError}</p>}
       {applyProfile && canApplyDirect && !isClosed ? (
         <ApplyDocumentsStep jobId={job.id} profile={applyProfile} onCancel={() => setApplyProfile(null)} onApplied={onApplied} />
+      ) : requesting && showRequestFlow ? (
+        <ApplicationRequestForm
+          job={job}
+          onCancel={() => setRequesting(false)}
+          onSubmitted={(requestNumber) => setRequestSubmitted(requestNumber)}
+        />
       ) : <div className="hc-job-actions">
         <button className="secondary-button" type="button" onClick={() => setExpanded((value) => !value)} aria-expanded={expanded}>{expanded ? '閉じる' : expandLabel}</button>
         {!canApplyDirect ? (
-          <a className="primary-button hc-external-job-link" href={job.source_url || '#'} target="_blank" rel="noopener noreferrer" aria-disabled={!job.source_url}>
-            {job.source_kind === 'hellowork' ? 'ハローワークで応募方法を確認' : '掲載元で応募方法を確認'}
-          </a>
+          showRequestFlow ? (
+            <div className="hc-job-request-actions">
+              <button className="primary-button" type="button" onClick={() => setRequesting(true)} disabled={Boolean(requestSubmitted)}>
+                {requestSubmitted ? '応募リクエスト済み' : 'この園に応募を希望する'}
+              </button>
+              <a className="hc-request-sublink" href={job.source_url || '#'} target="_blank" rel="noopener noreferrer" aria-disabled={!job.source_url}>
+                ハローワークで応募方法を確認
+              </a>
+            </div>
+          ) : (
+            <a className="primary-button hc-external-job-link" href={job.source_url || '#'} target="_blank" rel="noopener noreferrer" aria-disabled={!job.source_url}>
+              {job.source_kind === 'hellowork' ? 'ハローワークで応募方法を確認' : '掲載元で応募方法を確認'}
+            </a>
+          )
         ) : (
           <button className="primary-button" type="button" onClick={apply} disabled={applying || isClosed}>{isClosed ? '募集終了' : applying ? '応募中…' : '応募する'}</button>
         )}
