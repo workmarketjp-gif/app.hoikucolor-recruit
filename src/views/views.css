@@ -196,3 +196,45 @@
 .hc-career-entry span { display: grid; gap: 2px; font-size: 14px; line-height: 1.6; color: var(--hc-ink-soft); }
 .hc-career-entry strong { font-size: 17px; color: var(--hc-ink); }
 .hc-career-entry:focus-visible { outline: 3px solid var(--hc-focus); outline-offset: 2px; }
+
+/* 求職者ダッシュボード再設計：今日やること・進み具合・今週の予定・書類. */
+.hc-next-action { display: grid; gap: 12px; padding: 18px 16px; border-radius: var(--hc-radius); background: var(--hc-accent-soft); border: 1px solid #ffdbe2; }
+.hc-next-action-when { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 14px; font-weight: 800; color: var(--hc-accent-ink); }
+.hc-next-action-when b { font-size: 16px; color: var(--hc-ink); }
+.hc-next-action-body h3 { margin: 0; font-size: 19px; line-height: 1.4; }
+.hc-next-action-body p { margin: 6px 0 0; font-size: 15px; line-height: 1.7; color: var(--hc-ink-soft); }
+.hc-next-action .primary-button { justify-self: start; text-decoration: none; }
+.hc-stat-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.hc-stat-tile { display: grid; gap: 2px; padding: 14px; border: 1px solid var(--hc-line); border-radius: var(--hc-radius); background: var(--hc-surface); color: var(--hc-ink); text-decoration: none; }
+.hc-stat-tile-icon { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: var(--hc-accent-soft); color: var(--hc-accent); }
+.hc-stat-tile strong { font-size: 26px; line-height: 1.1; }
+.hc-stat-tile strong small { margin-left: 2px; font-size: 14px; color: var(--hc-muted); }
+.hc-stat-tile > span:last-child { font-size: 14px; font-weight: 700; color: var(--hc-ink-soft); }
+.hc-progress { margin-top: 12px; }
+.hc-progress h3 { margin: 0 0 4px; font-size: 18px; }
+.hc-steps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; gap: 4px; overflow-x: auto; }
+.hc-steps li { flex: 1 0 auto; min-width: 52px; display: grid; justify-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--hc-muted); text-align: center; }
+.hc-steps li i { font-style: normal; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 50%; border: 2px solid var(--hc-line); background: var(--hc-surface); color: var(--hc-muted); font-size: 14px; }
+.hc-steps li.is-done { color: var(--hc-ink); }
+.hc-steps li.is-done i { border-color: var(--hc-accent); background: var(--hc-accent); color: #fff; }
+.hc-steps li.is-now { color: var(--hc-accent-ink); }
+.hc-steps li.is-now i { border-color: var(--hc-accent); color: var(--hc-accent-ink); box-shadow: 0 0 0 3px var(--hc-accent-soft); }
+.hc-week-plan { margin-top: 16px; }
+.hc-week-plan h2 { margin: 0 0 8px; font-size: 18px; }
+.hc-resume-card { margin-top: 16px; }
+.hc-resume-card h2 { margin: 0 0 6px; font-size: 18px; }
+.hc-resume-card p { margin: 0 0 14px; font-size: 15px; line-height: 1.7; color: var(--hc-ink-soft); }
+.hc-profile-head { margin-bottom: 16px; }
+.hc-profile-name { font-size: 20px; }
+.hc-profile-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.hc-profile-privacy { margin: 12px 0 0; padding: 12px 14px; border-radius: 12px; background: #faf6f5; font-size: 14px; line-height: 1.7; color: var(--hc-ink-soft); }
+/* 条件マッチのリング. */
+.hc-match-score.is-ring { display: flex; align-items: center; gap: 10px; }
+.hc-match-score-text { display: grid; }
+.hc-match-ring { position: relative; display: inline-grid; place-items: center; flex: none; }
+.hc-match-ring b { position: absolute; font-size: 13px; }
+@media (min-width: 768px) {
+  .hc-stat-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hc-next-action { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  .hc-next-action .primary-button { grid-row: 1 / span 2; }
+}
