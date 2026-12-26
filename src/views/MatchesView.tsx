@@ -85,12 +85,31 @@ export function MatchesView({ userKey, savedIds, onToggleSaved, onStartApplicati
   );
 }
 
+function MatchRing({ score }: { score: number }) {
+  const radius = 22;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - score / 100);
+  return (
+    <span className="hc-match-ring" role="img" aria-label={`条件マッチ ${score}%`}>
+      <svg width="52" height="52" viewBox="0 0 52 52" aria-hidden="true">
+        <circle cx="26" cy="26" r={radius} fill="none" stroke="#f0e2e0" strokeWidth="5" />
+        <circle cx="26" cy="26" r={radius} fill="none" stroke="#c8173a" strokeWidth="5" strokeLinecap="round"
+          strokeDasharray={circumference} strokeDashoffset={offset} transform="rotate(-90 26 26)" />
+      </svg>
+      <b>{score}%</b>
+    </span>
+  );
+}
+
 function MatchEvidence({ match }: { match: JobMatchResult }) {
   const strong = match.condition_score !== null && match.condition_score >= 70;
   return (
     <div className="hc-match-evidence">
       <div className="hc-match-scores">
-        <span className={`hc-match-score ${strong ? 'is-strong' : ''}`}><small>条件マッチ</small><strong>{match.condition_score === null ? '—' : `${match.condition_score}%`}</strong></span>
+        <span className={`hc-match-score ${strong ? 'is-strong' : ''} ${match.condition_score !== null ? 'is-ring' : ''}`}>
+          {match.condition_score !== null && <MatchRing score={match.condition_score} />}
+          <span className="hc-match-score-text"><small>条件マッチ</small><strong>{match.condition_score === null ? '—' : `${match.condition_score}%`}</strong></span>
+        </span>
         <span className="hc-match-score"><small>保育観サイン</small><strong>{match.childcare_value_signal_pct === null ? '未設定' : `${match.matched_childcare_values.length}/${match.matched_childcare_values.length + match.unmatched_childcare_values.length}一致`}</strong></span>
       </div>
       {match.condition_reasons.length > 0 && <ul className="hc-match-reasons">{match.condition_reasons.slice(0, 3).map((reason) => <li key={reason}>✓ {reason}</li>)}</ul>}

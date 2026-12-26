@@ -64,3 +64,34 @@
 .hc-career-save { margin-top: 16px; }
 .hc-career-privacy { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .hc-career * { transition: none !important; animation: none !important; } }
+
+/* 募集給与の分布グラフ：サーバー集計のビン・中央値・真ん中の半分だけを描く. */
+.hc-dist-chart { margin: 12px 0; }
+.hc-dist-chart svg { display: block; }
+.hc-dist-chart text { font-family: inherit; }
+.hc-dist-legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; font-size: 14px; font-weight: 700; color: var(--hc-ink-soft); }
+.hc-dist-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.hc-dist-legend i { width: 14px; height: 14px; border-radius: 4px; display: inline-block; }
+.hc-dist-swatch-band { background: #fff0f3; border: 1px solid #ffcbd5; }
+.hc-dist-swatch-median { background: #1e2a3b; }
+.hc-dist-swatch-you { background: #c8173a; }
+.hc-dist-swatch-wish { background: #1f7a5c; }
+/* 希望の最低月給スライダー. */
+.hc-hope { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--hc-line); }
+.hc-hope h4 { margin: 0 0 6px; font-size: 16px; }
+.hc-hope-value { margin: 0; font-size: 30px; font-weight: 900; line-height: 1.2; }
+.hc-hope-value small { display: block; margin-top: 2px; font-size: 14px; font-weight: 700; color: var(--hc-muted); }
+.hc-hope input[type='range'] { width: 100%; min-height: 48px; accent-color: var(--hc-accent-ink); }
+.hc-hope-labels { display: flex; justify-content: space-between; font-size: 14px; font-weight: 700; color: var(--hc-muted); }
+.hc-hope .primary-button { margin-top: 12px; }
+/* 気になる園の月給バー. */
+.hc-saved-salary { position: relative; }
+.hc-saved-salary-rows { position: relative; display: grid; gap: 14px; padding-top: 26px; }
+.hc-saved-salary-row { display: grid; gap: 6px; }
+.hc-saved-salary-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 15px; }
+.hc-saved-salary-head a { font-weight: 800; color: var(--hc-ink); }
+.hc-saved-salary-head span { font-weight: 700; color: var(--hc-ink-soft); white-space: nowrap; }
+.hc-saved-salary-bar { position: relative; height: 16px; border-radius: 8px; background: #f3efee; }
+.hc-saved-salary-bar i { position: absolute; top: 0; bottom: 0; border-radius: 8px; background: var(--hc-accent); }
+.hc-saved-salary-median { position: absolute; top: 26px; bottom: 0; width: 2px; background: var(--hc-ink); opacity: .55; pointer-events: none; }
+.hc-saved-salary-median-label { position: absolute; top: 0; transform: translateX(-50%); font-size: 13px; font-weight: 800; color: var(--hc-ink); white-space: nowrap; }
